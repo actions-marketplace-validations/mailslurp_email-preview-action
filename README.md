@@ -206,3 +206,9 @@ Commit `dist/index.cjs` with your change: GitHub runs the action from the reposi
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+### Compare against an approved version
+
+Open the grouped render, then Compare → Use in GitHub Actions. Copy the version group ID for an email and variant with an approved baseline. Add `version-group: <group UUID>` to the action inputs for one file. For multiple files use a JSON object keyed by the exact relative file paths. Only mapped files are grouped. Use a separate group per template and locale. This requires the version evidence API and an account key with permission to access the email.
+
+This opt-in creates persistent version membership. It disables public share links for the whole step, even with share-link enabled. The comment and report include advisory region counts and unchecked captures. Follow the signed-in comparison link to inspect the images. The normal capture and audit gates still apply. Keep the workflow artifact private because it contains email screenshots.

@@ -12,6 +12,10 @@ inputs:
   files:
     description: Built .html or .eml files to render, as files, folders or glob patterns separated by newlines or commas, such as emails/out/*.html.
     required: true
+  version-group:
+    description: 'Optional approved email version group UUID for a single file, or a JSON map of paths to groups. Enables private advisory comparison.'
+    required: false
+    default: ''
   targets:
     description: Comma-separated target IDs, such as gmail_chromium_web,ios_mail_physical_device_dark. Empty renders every client your plan includes.
     required: false

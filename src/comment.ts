@@ -23,6 +23,12 @@ export function formatMarkdown(previews: FilePreview[], context: MarkdownContext
   const lines = ['## Email device previews', ''];
   lines.push(`**${context.decision.exitCode === 0 ? 'Passed' : 'Failed'}:** ${escapeText(context.decision.message)}`, '');
 
+  if (previews.some(p => p.visual)) {
+    const changed = previews.flatMap(p => p.visual?.clients ?? []).filter(c => c.result === 'Changed').length;
+    const unchecked = previews.filter(p => p.visual && (p.visual.status !== 'compared' || p.visual.sourceChanges === null || p.visual.clients.some(c => c.result === 'Unchecked'))).length;
+    const sources = previews.reduce((n, p) => n + (p.visual?.sourceChanges ?? 0), 0);
+    lines.push('**Visual review** · ' + changed + (changed === 1 ? ' changed client capture · ' : ' changed client captures · ') + sources + (sources === 1 ? ' source change' : ' source changes') + (unchecked ? ' · Incomplete coverage' : ''), 'Visual differences are advisory. The workflow result follows the configured audit and capture checks.', '');
+  }
   if (previews.length > 1) {
     lines.push('| Email | Result | Clients rendered | Broken links or images | Screenshots |', '| --- | --- | --- | --- | --- |');
     for (const preview of previews) {
@@ -49,6 +55,20 @@ function formatFileSection(preview: FilePreview, options: { open: boolean; thumb
     escapeText(preview.decision.message),
     '',
   ];
+  const visual = preview.visual;
+  if (visual) {
+    lines.push('**Visual comparison · advisory**', '');
+    if (visual.status !== 'compared') lines.push('Unchecked · ' + visual.status, '');
+    else {
+      lines.push('| Client | Comparison | Regions |', '| --- | --- | --- |');
+      for (const row of visual.clients) {
+        const locations = row.areas.length ? ' · y ' + row.areas.slice(0, 3).join(', ') + (row.areas.length > 3 ? ' …' : '') : '';
+        lines.push('| ' + escapeCell(row.label) + ' | ' + row.result + ' | ' + (row.result === 'Unchecked' ? '—' : row.regions + locations) + ' |');
+      }
+      lines.push('', 'Source changes · ' + (visual.sourceChanges ?? 'unchecked'), '');
+      if(preview.reportUrl) lines.push('[Review changes in MailSlurp](' + preview.reportUrl + '?changes=1) (sign in required)', '');
+    }
+  }
   const links = [];
   if (preview.share) links.push(`[Open every screenshot](${preview.share.url}) (no login needed)`);
   if (preview.reportUrl) links.push(`[Full results](${preview.reportUrl}) (MailSlurp login)`);
@@ -64,12 +84,13 @@ function formatFileSection(preview: FilePreview, options: { open: boolean; thumb
 
   if (preview.audit) {
     lines.push(`Email Audit: ${preview.audit.status}, health score ${preview.audit.healthScore}. Broken links: ${preview.audit.brokenLinks.length}. Broken images: ${preview.audit.brokenImages.length}.`);
-    for (const issue of [...preview.audit.brokenLinks, ...preview.audit.brokenImages]) lines.push(`- \`${escapeCell(issue)}\``);
-    if (preview.audit.ignoredLinks.length > 0) {
+    if (!visual) for (const issue of [...preview.audit.brokenLinks, ...preview.audit.brokenImages]) lines.push(`- \`${escapeCell(issue)}\``);
+    if (!visual && preview.audit.ignoredLinks.length > 0) {
       lines.push('', `Not counted as broken: ${preview.audit.ignoredLinks.map(link => `\`${escapeCell(link)}\``).join(', ')}. ${preview.audit.ignoredLinks.length === 1 ? 'It is a' : 'They are'} \`<link rel="preconnect">\` or \`dns-prefetch\` hint${preview.audit.ignoredLinks.length === 1 ? '' : 's'}, not a link anyone can open.`);
     }
     const unchecked = [...preview.audit.uncheckedLinks, ...preview.audit.uncheckedImages];
-    if (unchecked.length > 0) {
+    if (visual && unchecked.length) lines.push(String(unchecked.length) + " unchecked links or images. See the private report for details.");
+    if (!visual && unchecked.length > 0) {
       lines.push('', `Not checked, so not counted as broken. Open ${unchecked.length === 1 ? 'it' : 'them'} yourself to confirm ${unchecked.length === 1 ? 'it loads' : 'they load'}:`);
       for (const url of unchecked) lines.push(`- \`${escapeCell(url)}\``);
     }

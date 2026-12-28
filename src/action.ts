@@ -1,5 +1,6 @@
 // The GitHub Action: read the inputs, render the matched files, write the job summary, outputs and
 // report.json, and create or update one pull request comment.
+import { groups, compareVersion } from './baseline.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import { buildComment, commentMarker, createGitHubClient, formatMarkdown, pullRequestNumber, upsertComment } from './comment.ts';
@@ -41,6 +42,7 @@ export async function runAction(env: Env, deps: ActionDependencies = {}): Promis
     return 1;
   }
 
+  const versionGroups = groups(input('version-group'), emails.map(e=>e.file));
   const event = readEvent(env.GITHUB_EVENT_PATH);
   // For pull requests GITHUB_SHA is a merge commit, so name the head commit instead.
   const headSha = event?.pull_request?.head?.sha ?? env.GITHUB_SHA ?? null;
@@ -50,7 +52,7 @@ export async function runAction(env: Env, deps: ActionDependencies = {}): Promis
     targets: splitList(input('targets')),
     timeoutSeconds: parseNumber(input('timeout-seconds'), 600, 'timeout-seconds', 1),
     retry: parseBoolean(input('retry'), true),
-    shareLink: parseBoolean(input('share-link'), true),
+    shareLink: versionGroups.size === 0 && parseBoolean(input('share-link'), true),
     shareLinkDays: parseNumber(input('share-link-days'), 90, 'share-link-days'),
     audit: parseBoolean(input('audit'), true),
     failOnAudit: parseBoolean(input('fail-on-audit'), true),
@@ -65,6 +67,10 @@ export async function runAction(env: Env, deps: ActionDependencies = {}): Promis
   };
   console.log(`Rendering ${emails.length} email(s): ${emails.map(email => email.file).join(', ')}`);
   const previews = await previewEmails(emails, options);
+  for (const preview of previews) {
+    const group = versionGroups.get(preview.file);
+    if(group) preview.visual = await compareVersion(preview,group,apiKey,deps.fetch);
+  }
   const decision = overall(previews);
   for (const preview of previews) console.log(`\n${formatFileReport(preview)}`);
   console.log(`\n${decision.exitCode === 0 ? 'PASS' : 'FAIL'}: ${decision.message}`);

@@ -215,3 +215,28 @@ test('does not comment outside pull requests, and fails clearly without an API k
   assert.equal(await runAction({ ...actionEnv(dir, { files: 'out/*.html' }), 'INPUT_API-KEY': '' }, { fetch: services.fetchImpl, cwd: dir }), 1);
   assert.equal(await runAction(actionEnv(dir, { files: 'dist/*.html' }), { fetch: services.fetchImpl, cwd: dir }), 1);
 });
+test('version group updates the PR with advisory changes and no public screenshot links', async t => {
+  t.mock.method(console, 'log', () => {});
+  const dir = workspace({'emails/booking.html':'<html><title>Booking confirmed</title><body>Booking</body></html>'});
+  const services=fakeServices();
+  const groupId='ba752921-ffb7-4983-b056-d777bec4a10d';
+  const request:typeof fetch=async (input,init)=>{
+    const path=new URL(String(input)).pathname;
+    if(!path.startsWith('/account/device-preview-versions')) return services.fetchImpl(input,init);
+    if(path.endsWith('/evidence')) return Response.json({baselineId:'approved',source:[{before:'private'}],pairs:[
+      {label:'Apple Mail · iOS dark',regions:[{top:144,bottom:199},{top:305,bottom:320}]},
+      {label:'Gmail · Android',regions:[],unchecked:'Missing capture'}
+    ]});
+    return Response.json({version:{groupId,baselineId:'approved'}});
+  };
+  const code=await runAction(actionEnv(dir,{ files:'emails/*.html','version-group':groupId,'share-link':'true' }),{fetch:request,cwd:dir});
+  assert.equal(code,0);
+  const comment=services.comments[0]!.body;
+  assert.match(comment,/Changed.*2.*144–199 px/);
+  assert.match(comment,/Unchecked/);
+  assert.match(comment,/run-1\?changes=1/);
+  assert.doesNotMatch(comment,/storage\.example|<img|test-api-key|before/);
+  assert.equal(services.calls.some(c=>c.url.endsWith('/share-links')),false);
+  assert.equal(readOutputs(path.join(dir,'outputs.txt'))['share-url'],'');
+  assert.match(fs.readFileSync(path.join(dir,'email-previews/report.json'),'utf8'),/sourceChanges/);
+});

@@ -63,6 +63,7 @@ export interface ShareLink {
 }
 
 export interface FilePreview {
+  visual?: import('./baseline.ts').VisualCheck;
   file: string;
   kind: 'html' | 'eml';
   subject: string;
